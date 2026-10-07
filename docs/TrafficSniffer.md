@@ -113,15 +113,15 @@ controller.sniffer.onTransaction(tx => {
 
 ## Analysis Structure (`ISnifferPacket.analysis`)
 
-| Property      | Type             | Description                                                              |
-| ------------- | ---------------- | ------------------------------------------------------------------------ |
-| `protocol`    | `'rtu' \| 'tcp'` | Detected protocol.                                                       |
-| `slaveId`     | `number`         | Modbus unit/slave ID.                                                    |
-| `funcCode`    | `number`         | Function code (exception bit already stripped — check `isException`).    |
-| `isException` | `boolean`        | `true` for exception frames (FC `0x80+`).                                |
-| `crcValid`    | `boolean`        | CRC16 validity (RTU only; always `true` for TCP).                        |
-| `data`        | `any`            | Parsed payload: register values for FC 0x03/0x04, exception code, etc.   |
-| `description` | `string`         | Human-readable summary, e.g. `[RTU] Request: Func 0x3, Addr: 0, Qty: 2`. |
+| Property      | Type                  | Description                                                              |
+| ------------- | --------------------- | ------------------------------------------------------------------------ |
+| `protocol`    | `'rtu' \| 'tcp'`      | Detected protocol.                                                       |
+| `slaveId`     | `number`              | Modbus unit/slave ID.                                                    |
+| `funcCode`    | `number`              | Function code (exception bit already stripped — check `isException`).    |
+| `isException` | `boolean`             | `true` for exception frames (FC `0x80+`).                                |
+| `crcValid`    | `boolean`             | CRC16 validity (RTU only; always `true` for TCP).                        |
+| `data`        | `TSnifferPayloadData` | Parsed payload: register values for FC 0x03/0x04, exception code, etc.   |
+| `description` | `string`              | Human-readable summary, e.g. `[RTU] Request: Func 0x3, Addr: 0, Qty: 2`. |
 
 ---
 

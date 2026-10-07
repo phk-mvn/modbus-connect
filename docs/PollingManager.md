@@ -188,6 +188,17 @@ manager.removeTask('main-sensor-poll');
 
 ---
 
+### `removeTasksByClient(clientId)`
+
+Stops and removes all polling tasks owned by a specific client (`IPollingTaskOptions.clientId`). Returns an array of removed task IDs. Called automatically when `controller.removeClient()` is called.
+
+```js
+const removedIds = manager.removeTasksByClient('client-1');
+console.log('Removed tasks:', removedIds);
+```
+
+---
+
 ### `pauseTask(id) / resumeTask(id)`
 
 Temporary stop of execution. The task remains in memory.

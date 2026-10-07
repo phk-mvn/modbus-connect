@@ -32,33 +32,33 @@
 
 The primary interface for high-level operations.
 
-| Method                                                 | Description                                                                |
-| ------------------------------------------------------ | -------------------------------------------------------------------------- |
-| `use(plugin)`                                          | Registers a plugin that extends the client with custom function codes.     |
-| `readHoldingRegisters(start, qty)`                     | Reads holding registers (FC 0x03). Returns `Promise<RegisterData>`.        |
-| `readInputRegisters(start, qty)`                       | Reads input registers (FC 0x04). Returns `Promise<RegisterData>`.          |
-| `writeSingleRegister(addr, val, timeout?)`             | Write a single register (FC 0x06).                                         |
-| `writeMultipleRegisters(addr, vals, timeout?)`         | Write a group of registers (FC 0x10).                                      |
-| `writeFloat32(addr, val, wordOrder?, timeout?)`        | Write a 32-bit float into 2 holding registers.                             |
-| `writeFloat64(addr, val, wordOrder?, timeout?)`        | Write a 64-bit float into 4 holding registers.                             |
-| `writeInt32(addr, val, wordOrder?, timeout?)`          | Write a signed 32-bit integer into 2 holding registers.                    |
-| `writeUInt32(addr, val, wordOrder?, timeout?)`         | Write an unsigned 32-bit integer into 2 holding registers.                 |
-| `readCoils(start, qty, timeout?)`                      | Reads coils (FC 0x01). Returns `boolean[]`.                                |
-| `readDiscreteInputs(start, qty, timeout?)`             | Reads discrete inputs (FC 0x02).                                           |
-| `writeSingleCoil(addr, val, timeout?)`                 | Writes a single bit (FC 0x05).                                             |
-| `writeMultipleCoils(addr, vals, timeout?)`             | Writes a group of bits (FC 0x0F).                                          |
-| `reportSlaveId(timeout?)`                              | Reports the device ID (FC 0x11).                                           |
-| `readDeviceIdentification(decoder, timeout?)`          | Reads the device ID (FC 0x2B). `decoder`: `'windows-1251'` \| `'utf-8'`.   |
-| `executeCustomFunction<TResult, TArgs>(name, ...args)` | Calls a registered plugin function with generic return type and arguments. |
-| `withSchema(definition)`                               | Binds a declarative device schema to the client. Returns `IBoundSchema`.   |
-| `setSlaveId(newId)`                                    | Changes the device address; managed clients go through `reassignClient()`. |
-| `rawExchange(pdu, timeout?, expectedLengthResolver?)`  | Sends an arbitrary PDU, returns the raw response PDU.                      |
-| `connect() / disconnect()`                             | Logical state management. `disconnect()` also unregisters the client.      |
-| `currentSlaveId`                                       | Current slave address (getter).                                            |
-| `clientId`                                             | Roster id assigned by the controller (`undefined` for unmanaged clients).  |
-| `setDeviceStateHandler(handler)`                       | Registers this client's own device connection tracker callback.            |
-| `clearDeviceState()`                                   | Clears the client's device state (used by the controller on removal).      |
-| `enableLogger() / disableLogger()`                     | Logging control.                                                           |
+| Method                                                                   | Description                                                                                           |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `use(plugin)`                                                            | Registers a plugin that extends the client with custom function codes.                                |
+| `readHoldingRegisters(start, qty)`                                       | Reads holding registers (FC 0x03). Returns `Promise<RegisterData>`.                                   |
+| `readInputRegisters(start, qty)`                                         | Reads input registers (FC 0x04). Returns `Promise<RegisterData>`.                                     |
+| `writeSingleRegister(addr, val, timeout?)`                               | Write a single register (FC 0x06).                                                                    |
+| `writeMultipleRegisters(addr, vals, timeout?)`                           | Write a group of registers (FC 0x10).                                                                 |
+| `writeFloat32(addr, val, wordOrder?, timeout?)`                          | Write a 32-bit float into 2 holding registers.                                                        |
+| `writeFloat64(addr, val, wordOrder?, timeout?)`                          | Write a 64-bit float into 4 holding registers.                                                        |
+| `writeInt32(addr, val, wordOrder?, timeout?)`                            | Write a signed 32-bit integer into 2 holding registers.                                               |
+| `writeUInt32(addr, val, wordOrder?, timeout?)`                           | Write an unsigned 32-bit integer into 2 holding registers.                                            |
+| `readCoils(start, qty, timeout?)`                                        | Reads coils (FC 0x01). Returns `boolean[]`.                                                           |
+| `readDiscreteInputs(start, qty, timeout?)`                               | Reads discrete inputs (FC 0x02).                                                                      |
+| `writeSingleCoil(addr, val, timeout?)`                                   | Writes a single bit (FC 0x05).                                                                        |
+| `writeMultipleCoils(addr, vals, timeout?)`                               | Writes a group of bits (FC 0x0F).                                                                     |
+| `reportSlaveId(timeout?)`                                                | Reports the device ID (FC 0x11).                                                                      |
+| `readDeviceIdentification(decoder, timeout?)`                            | Reads the device ID (FC 0x2B). `decoder`: `'windows-1251'` \| `'utf-8'`.                              |
+| `executeCustomFunction<TResult, TArgs>(name, ...args)`                   | Calls a registered plugin function with generic return type and arguments.                            |
+| `withSchema(definition)`                                                 | Binds a declarative device schema to the client. Returns `IBoundSchema`.                              |
+| `setSlaveId(newId)`                                                      | Changes the device address; managed clients go through `reassignClient()`.                            |
+| `rawExchange(pdu, timeout?, expectedLengthResolver?, ignoreNoResponse?)` | Sends an arbitrary PDU; returns the raw response PDU, or an empty PDU when `ignoreNoResponse` is set. |
+| `connect() / disconnect()`                                               | Logical state management. `disconnect()` also unregisters the client.                                 |
+| `currentSlaveId`                                                         | Current slave address (getter).                                                                       |
+| `clientId`                                                               | Roster id assigned by the controller (`undefined` for unmanaged clients).                             |
+| `setDeviceStateHandler(handler)`                                         | Registers this client's own device connection tracker callback.                                       |
+| `clearDeviceState()`                                                     | Clears the client's device state (used by the controller on removal).                                 |
+| `enableLogger() / disableLogger()`                                       | Logging control.                                                                                      |
 
 ---
 
@@ -169,6 +169,11 @@ interface ISchemaDefinition<TFields extends TSchemaFieldsDefinition = TSchemaFie
   defaultWordOrder?: TSchemaWordOrder;
   fields: TFields;
 }
+
+// Standalone schema definition helper with type inference:
+function defineSchema<TFields extends TSchemaFieldsDefinition>(
+  definition: ISchemaDefinition<TFields>
+): ISchemaDefinition<TFields>;
 ```
 
 ### `IBoundSchema` (Client-bound Schema Interface)
@@ -201,18 +206,26 @@ interface IBoundSchema<TFields extends TSchemaFieldsDefinition = TSchemaFieldsDe
 
 ### Buffer conversion utilities
 
-Exported from `modbus-connect/types` and `modbus/utils/buffer.ts`:
+Exported from `modbus-connect/types` and `modbus/utils/buffer.ts` (centralized in `modbus/utils/converters.ts`):
 
-| Function                               | Parameters                              |              Returns               | Description                                      |
-| -------------------------------------- | --------------------------------------- | :--------------------------------: | ------------------------------------------------ |
-| `float32ToRegisters(val, wordOrder?)`  | `val: number, wordOrder?: 'BE' \| 'LE'` |         `[number, number]`         | Converts float32 to two 16-bit registers         |
-| `registersToFloat32(regs, wordOrder?)` | `regs: [number, number], wordOrder?`    |              `number`              | Converts two 16-bit registers to float32         |
-| `float64ToRegisters(val, wordOrder?)`  | `val: number, wordOrder?: 'BE' \| 'LE'` | `[number, number, number, number]` | Converts float64 to four 16-bit registers        |
-| `registersToFloat64(regs, wordOrder?)` | `regs: number[], wordOrder?`            |              `number`              | Converts four 16-bit registers to float64        |
-| `int32ToRegisters(val, wordOrder?)`    | `val: number, wordOrder?: 'BE' \| 'LE'` |         `[number, number]`         | Converts signed int32 to two 16-bit registers    |
-| `registersToInt32(regs, wordOrder?)`   | `regs: [number, number], wordOrder?`    |              `number`              | Converts two 16-bit registers to signed int32    |
-| `uint32ToRegisters(val, wordOrder?)`   | `val: number, wordOrder?: 'BE' \| 'LE'` |         `[number, number]`         | Converts unsigned int32 to two 16-bit registers  |
-| `registersToUInt32(regs, wordOrder?)`  | `regs: [number, number], wordOrder?`    |              `number`              | Converts two 16-bit registers to unsigned uint32 |
+| Function                               | Parameters                                  |              Returns               | Description                                       |
+| -------------------------------------- | ------------------------------------------- | :--------------------------------: | ------------------------------------------------- |
+| `uint16ToRegister(val)`                | `val: number`                               |              `number`              | Converts number to unsigned 16-bit register       |
+| `registerToUInt16(reg)`                | `reg: number`                               |              `number`              | Converts 16-bit register to unsigned 16-bit value |
+| `int16ToRegister(val)`                 | `val: number`                               |              `number`              | Converts signed 16-bit integer to register        |
+| `registerToInt16(reg)`                 | `reg: number`                               |              `number`              | Converts 16-bit register to signed 16-bit value   |
+| `float32ToRegisters(val, wordOrder?)`  | `val: number, wordOrder?: 'BE' \| 'LE'`     |         `[number, number]`         | Converts float32 to two 16-bit registers          |
+| `registersToFloat32(regs, wordOrder?)` | `regs: [number, number] \| number[], wo?`   |              `number`              | Converts two 16-bit registers to float32          |
+| `float64ToRegisters(val, wordOrder?)`  | `val: number, wordOrder?: 'BE' \| 'LE'`     | `[number, number, number, number]` | Converts float64 to four 16-bit registers         |
+| `registersToFloat64(regs, wordOrder?)` | `regs: number[], wordOrder?`                |              `number`              | Converts four 16-bit registers to float64         |
+| `int32ToRegisters(val, wordOrder?)`    | `val: number, wordOrder?: 'BE' \| 'LE'`     |         `[number, number]`         | Converts signed int32 to two 16-bit registers     |
+| `registersToInt32(regs, wordOrder?)`   | `regs: [number, number] \| number[], wo?`   |              `number`              | Converts two 16-bit registers to signed int32     |
+| `uint32ToRegisters(val, wordOrder?)`   | `val: number, wordOrder?: 'BE' \| 'LE'`     |         `[number, number]`         | Converts unsigned int32 to two 16-bit registers   |
+| `registersToUInt32(regs, wordOrder?)`  | `regs: [number, number] \| number[], wo?`   |              `number`              | Converts two 16-bit registers to unsigned uint32  |
+| `stringToRegisters(str, length?)`      | `str: string, length?: number`              |             `number[]`             | Encodes ASCII/UTF string into 16-bit registers    |
+| `registersToString(regs, length?)`     | `regs: number[], length?: number`           |              `string`              | Decodes 16-bit registers into trimmed string      |
+| `bitmaskToRegister(values, bits)`      | `values: Record<string, boolean>, bits`     |              `number`              | Encodes boolean flag dictionary into 16-bit mask  |
+| `registerToBitmask(raw, bits)`         | `raw: number, bits: Record<string, number>` |     `Record<string, boolean>`      | Decodes 16-bit register into boolean flags        |
 
 ---
 
@@ -222,6 +235,7 @@ Exported from `modbus-connect/types` and `modbus/utils/buffer.ts`:
 
 Central manager of all connections.
 
+- `readonly sniffer: ITrafficSniffer | null` — Global traffic sniffer instance (if enabled in controller options).
 - `addTransport(id, type, options, reconnect?, polling?, queue?)` — Register a new channel (creates its `PortSession`).
 - `createClient(options)` — Create a client bound to a port, register it and auto-assign its slave. **Async**.
 - `getClient(clientId)` / `listClients(transportId?)` / `removeClient(clientId)` — Client roster.
@@ -237,7 +251,11 @@ Central manager of all connections.
 - `connectAll() / disconnectAll()` and `connectTransport(id) / disconnectTransport(id)` — Connection lifecycle.
 - `getStatus(id?)` — Status for one port or all ports (`ITransportStatus` / a map of them).
 - `getActiveTransportCount()` — Number of ports currently `'connected'`.
+- `scanRtuPort(options)` / `scanTcpPort(options)` — Discover Modbus slave devices on serial or TCP networks. Returns `Promise<IScanReport>`.
+- `pauseScan()` / `resumeScan()` / `stopScan()` — Control active scanning operations.
+- `writeToPort(transportId, data, readLength?, timeout?)` — Write raw bytes directly to a port and optionally read response.
 - `setDeviceStateHandler(handler)` / `setPortStateHandler(handler)` — Global state handlers (plus `...ForTransport(id, handler)` variants).
+- `enableLogger() / disableLogger()` — Toggle logging across the controller.
 - `destroy()` — Shut down the controller and drop all sessions.
 
 ---

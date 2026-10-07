@@ -121,9 +121,21 @@ export interface IModbusClient {
    *
    * @param pdu - Raw PDU bytes to transmit (function code followed by payload).
    * @param timeout - Optional per-attempt timeout in milliseconds.
-   * @returns A Promise resolving to the raw response PDU bytes.
+   * @param expectedLengthResolver - Optional predictor of the response PDU length
+   *   (ignored when `ignoreNoResponse` is true).
+   * @param ignoreNoResponse - When true, only the frame is written: the promise resolves with an
+   *   empty PDU once the request has left the port queue, and no response is read.
+   * @returns A Promise resolving to the raw response PDU bytes (empty when `ignoreNoResponse`).
    */
-  rawExchange(pdu: Uint8Array, timeout?: number): Promise<Uint8Array>;
+  rawExchange(
+    pdu: Uint8Array,
+    timeout?: number,
+    expectedLengthResolver?: (
+      partialResponsePdu: Uint8Array,
+      requestPdu: Uint8Array
+    ) => number | null,
+    ignoreNoResponse?: boolean
+  ): Promise<Uint8Array>;
 
   /**
    * Registers a callback handler for this client's isolated device connection state.
@@ -3048,4 +3060,12 @@ export {
   registersToInt32,
   uint32ToRegisters,
   registersToUInt32,
+  uint16ToRegister,
+  registerToUInt16,
+  int16ToRegister,
+  registerToInt16,
+  stringToRegisters,
+  registersToString,
+  bitmaskToRegister,
+  registerToBitmask,
 } from '../utils/buffer.js';

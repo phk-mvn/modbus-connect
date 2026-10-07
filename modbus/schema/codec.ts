@@ -1,5 +1,23 @@
 // modbus/schema/codec.ts
 
+import {
+  uint16ToRegister,
+  registerToUInt16,
+  int16ToRegister,
+  registerToInt16,
+  uint32ToRegisters,
+  registersToUInt32,
+  int32ToRegisters,
+  registersToInt32,
+  float32ToRegisters,
+  registersToFloat32,
+  float64ToRegisters,
+  registersToFloat64,
+  stringToRegisters,
+  registersToString,
+  bitmaskToRegister,
+  registerToBitmask,
+} from '../utils/converters.js';
 import type {
   TSchemaField,
   TSchemaTable,
@@ -11,7 +29,95 @@ import type {
   IBooleanFieldDefinition,
   IBitmaskFieldDefinition,
   IStringFieldDefinition,
+  TSchemaFieldType,
 } from './types.js';
+
+/**
+ * Interface representing a codec for a specific schema field type.
+ */
+export interface IFieldTypeCodec {
+  getRegisterLength: (field: TSchemaField) => number;
+  decode: (
+    field: TSchemaField,
+    registers: number[],
+    coils: boolean[],
+    wordOrder: TSchemaWordOrder
+  ) => unknown;
+  encode: (
+    field: TSchemaField,
+    value: unknown,
+    wordOrder: TSchemaWordOrder
+  ) => { isBit: boolean; data: number | number[] | boolean };
+}
+
+/**
+ * Central registry mapping schema field types to their respective codec implementations.
+ */
+export const TYPE_CODECS: Record<TSchemaFieldType, IFieldTypeCodec> = {
+  uint16: {
+    getRegisterLength: () => 1,
+    decode: (_f, regs) => registerToUInt16(regs[0] ?? 0),
+    encode: (_f, val) => ({ isBit: false, data: uint16ToRegister(Number(val)) }),
+  },
+  int16: {
+    getRegisterLength: () => 1,
+    decode: (_f, regs) => registerToInt16(regs[0] ?? 0),
+    encode: (_f, val) => ({ isBit: false, data: int16ToRegister(Number(val)) }),
+  },
+  uint32: {
+    getRegisterLength: () => 2,
+    decode: (_f, regs, _c, wo) => registersToUInt32(regs.slice(0, 2), wo),
+    encode: (_f, val, wo) => ({ isBit: false, data: uint32ToRegisters(Number(val), wo) }),
+  },
+  int32: {
+    getRegisterLength: () => 2,
+    decode: (_f, regs, _c, wo) => registersToInt32(regs.slice(0, 2), wo),
+    encode: (_f, val, wo) => ({ isBit: false, data: int32ToRegisters(Number(val), wo) }),
+  },
+  float32: {
+    getRegisterLength: () => 2,
+    decode: (_f, regs, _c, wo) => registersToFloat32(regs.slice(0, 2), wo),
+    encode: (_f, val, wo) => ({ isBit: false, data: float32ToRegisters(Number(val), wo) }),
+  },
+  float64: {
+    getRegisterLength: () => 4,
+    decode: (_f, regs, _c, wo) => registersToFloat64(regs.slice(0, 4), wo),
+    encode: (_f, val, wo) => ({ isBit: false, data: float64ToRegisters(Number(val), wo) }),
+  },
+  boolean: {
+    getRegisterLength: () => 1,
+    decode: (field, regs) => {
+      const boolField = field as IBooleanFieldDefinition;
+      const raw = regs[0] ?? 0;
+      if (boolField.bit !== undefined) {
+        return ((raw >> boolField.bit) & 1) === 1;
+      }
+      return raw !== 0;
+    },
+    encode: (_f, val) => ({ isBit: false, data: val ? 1 : 0 }),
+  },
+  bitmask: {
+    getRegisterLength: () => 1,
+    decode: (field, regs) =>
+      registerToBitmask(regs[0] ?? 0, (field as IBitmaskFieldDefinition).bits),
+    encode: (field, val) => ({
+      isBit: false,
+      data: bitmaskToRegister(
+        val as Record<string, boolean>,
+        (field as IBitmaskFieldDefinition).bits
+      ),
+    }),
+  },
+  string: {
+    getRegisterLength: field =>
+      Math.max(1, Math.ceil(((field as IStringFieldDefinition).length || 2) / 2)),
+    decode: (field, regs) => registersToString(regs, (field as IStringFieldDefinition).length),
+    encode: (field, val) => ({
+      isBit: false,
+      data: stringToRegisters(String(val), (field as IStringFieldDefinition).length),
+    }),
+  },
+};
 
 /**
  * Checks whether a schema entry is a group definition.
@@ -66,31 +172,16 @@ export function getFieldTable(field: TSchemaField): TSchemaTable {
  * For coils/discrete inputs, this returns the bit length (1).
  */
 export function getFieldLength(field: TSchemaField): number {
-  switch (field.type) {
-    case 'uint16':
-    case 'int16':
-    case 'bitmask':
-      return 1;
-    case 'uint32':
-    case 'int32':
-    case 'float32':
-      return 2;
-    case 'float64':
-      return 4;
-    case 'boolean':
-      return 1;
-    case 'string':
-      return Math.max(1, Math.ceil((field.length || 2) / 2));
-    default:
-      return 1;
-  }
+  const codec = TYPE_CODECS[field.type];
+  return codec ? codec.getRegisterLength(field) : 1;
 }
 
 /**
  * Decodes a field value from raw register or coil arrays.
  *
  * @param field - The schema field definition.
- * @param slice - Slice of registers (for register tables) or boolean bits (for coil/discrete tables).
+ * @param registers - Slice of registers (for register tables).
+ * @param coils - Slice of boolean bits (for coil/discrete tables).
  * @param defaultWordOrder - Default word order from the schema.
  * @returns Decoded value matching the field type.
  */
@@ -107,83 +198,13 @@ export function decodeFieldValue(
     return coils[0] ?? false;
   }
 
-  // Register-based decoding
-  switch (field.type) {
-    case 'uint16': {
-      const raw = registers[0] ?? 0;
-      return raw & 0xffff;
-    }
-
-    case 'int16': {
-      const raw = registers[0] ?? 0;
-      return raw > 0x7fff ? raw - 0x10000 : raw;
-    }
-
-    case 'uint32': {
-      const numField = field as INumericFieldDefinition;
-      const wo = numField.wordOrder ?? defaultWordOrder;
-      const view = buildDataView(registers.slice(0, 2), wo);
-      return view.getUint32(0, false);
-    }
-
-    case 'int32': {
-      const numField = field as INumericFieldDefinition;
-      const wo = numField.wordOrder ?? defaultWordOrder;
-      const view = buildDataView(registers.slice(0, 2), wo);
-      return view.getInt32(0, false);
-    }
-
-    case 'float32': {
-      const numField = field as INumericFieldDefinition;
-      const wo = numField.wordOrder ?? defaultWordOrder;
-      const view = buildDataView(registers.slice(0, 2), wo);
-      return view.getFloat32(0, false);
-    }
-
-    case 'float64': {
-      const numField = field as INumericFieldDefinition;
-      const wo = numField.wordOrder ?? defaultWordOrder;
-      const view = buildDataView(registers.slice(0, 4), wo);
-      return view.getFloat64(0, false);
-    }
-
-    case 'boolean': {
-      const boolField = field as IBooleanFieldDefinition;
-      const raw = registers[0] ?? 0;
-      if (boolField.bit !== undefined) {
-        return ((raw >> boolField.bit) & 1) === 1;
-      }
-      return raw !== 0;
-    }
-
-    case 'bitmask': {
-      const bitField = field as IBitmaskFieldDefinition;
-      const raw = registers[0] ?? 0;
-      const result: Record<string, boolean> = {};
-      for (const [key, bitPos] of Object.entries(bitField.bits)) {
-        result[key] = ((raw >> bitPos) & 1) === 1;
-      }
-      return result;
-    }
-
-    case 'string': {
-      const strField = field as IStringFieldDefinition;
-      const len = strField.length;
-      let str = '';
-      for (const reg of registers) {
-        const c1 = (reg >> 8) & 0xff;
-        const c2 = reg & 0xff;
-        if (c1 === 0 || str.length >= len) break;
-        str += String.fromCharCode(c1);
-        if (c2 === 0 || str.length >= len) break;
-        str += String.fromCharCode(c2);
-      }
-      return str.trim();
-    }
-
-    default:
-      return registers[0];
+  const numField = field as INumericFieldDefinition;
+  const wo = numField.wordOrder ?? defaultWordOrder;
+  const codec = TYPE_CODECS[field.type];
+  if (codec) {
+    return codec.decode(field, registers, coils, wo);
   }
+  return registers[0];
 }
 
 /**
@@ -203,82 +224,10 @@ export function encodeFieldValue(
 
   const numField = field as INumericFieldDefinition;
   const wo = numField.wordOrder ?? defaultWordOrder;
-
-  switch (field.type) {
-    case 'uint16': {
-      const num = Number(value);
-      return { isBit: false, data: Math.round(num) & 0xffff };
-    }
-
-    case 'int16': {
-      const num = Number(value);
-      const unscaled = Math.round(num);
-      return { isBit: false, data: (unscaled < 0 ? unscaled + 0x10000 : unscaled) & 0xffff };
-    }
-
-    case 'uint32':
-    case 'int32': {
-      const num = Number(value);
-      const unscaled = Math.round(num);
-      const buf = new ArrayBuffer(4);
-      const view = new DataView(buf);
-      if (field.type === 'int32') view.setInt32(0, unscaled, false);
-      else view.setUint32(0, unscaled, false);
-      const u8 = new Uint8Array(buf);
-      const w1 = (u8[0]! << 8) | u8[1]!;
-      const w2 = (u8[2]! << 8) | u8[3]!;
-      return { isBit: false, data: wo === 'LE' ? [w2, w1] : [w1, w2] };
-    }
-
-    case 'float32': {
-      const num = Number(value);
-      const buf = new ArrayBuffer(4);
-      const view = new DataView(buf);
-      view.setFloat32(0, num, false);
-      const u8 = new Uint8Array(buf);
-      const w1 = (u8[0]! << 8) | u8[1]!;
-      const w2 = (u8[2]! << 8) | u8[3]!;
-      return { isBit: false, data: wo === 'LE' ? [w2, w1] : [w1, w2] };
-    }
-
-    case 'float64': {
-      const num = Number(value);
-      const buf = new ArrayBuffer(8);
-      const view = new DataView(buf);
-      view.setFloat64(0, num, false);
-      const u8 = new Uint8Array(buf);
-      const w1 = (u8[0]! << 8) | u8[1]!;
-      const w2 = (u8[2]! << 8) | u8[3]!;
-      const w3 = (u8[4]! << 8) | u8[5]!;
-      const w4 = (u8[6]! << 8) | u8[7]!;
-      return { isBit: false, data: wo === 'LE' ? [w4, w3, w2, w1] : [w1, w2, w3, w4] };
-    }
-
-    case 'boolean': {
-      return { isBit: false, data: value ? 1 : 0 };
-    }
-
-    default:
-      throw new Error(`Unsupported write encoding for field type: ${field.type}`);
-  }
-}
-
-/**
- * Builds a DataView from 16-bit register values respecting word order.
- */
-function buildDataView(registers: number[], wordOrder: TSchemaWordOrder): DataView {
-  const count = registers.length;
-  const buf = new ArrayBuffer(count * 2);
-  const u8 = new Uint8Array(buf);
-
-  // If wordOrder is LE, swap word order (e.g. for 2 words: [w1, w0])
-  const orderedRegs = wordOrder === 'LE' ? registers.slice().reverse() : registers;
-
-  for (let i = 0; i < count; i++) {
-    const val = orderedRegs[i] ?? 0;
-    u8[i * 2] = (val >> 8) & 0xff;
-    u8[i * 2 + 1] = val & 0xff;
+  const codec = TYPE_CODECS[field.type];
+  if (codec) {
+    return codec.encode(field, value, wo);
   }
 
-  return new DataView(buf);
+  throw new Error(`Unsupported write encoding for field type: ${field.type}`);
 }

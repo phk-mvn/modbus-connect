@@ -1,5 +1,15 @@
 # CHANGELOG
 
+### 5.0.5 (2026-09-29)
+
+**Centralized type conversion & single source of truth**
+
+- **Centralized converter utilities (`modbus/utils/converters.ts`)** — Unified all register-to-number and number-to-register conversions (`uint16`, `int16`, `uint32`, `int32`, `float32`, `float64`, `string`, `bitmask`) into a single dedicated module. Eliminated duplicated buffer manipulation and manual DataView handling.
+- **Deduplication in Schema Codec (`modbus/schema/codec.ts`)** — Introduced `TYPE_CODECS` mapping registry. Removed redundant internal `buildDataView` and duplicate `new ArrayBuffer` / DataView construction in `encodeFieldValue` and `decodeFieldValue`. Field length calculations (`getFieldLength`) now pull directly from codec descriptors.
+- **Streamlined `RegisterData` (`modbus/core/register-data.ts`)** — Removed internal `_buildBuffer`. Scalar and array methods (`asFloat32`, `asFloat64`, `asUInt32`, `asInt32`, `asInt16`, `asUInt16`) now delegate directly to pure functions from `converters.ts`.
+- **Extended public converter helpers** — Added and exported `uint16ToRegister`, `registerToUInt16`, `int16ToRegister`, `registerToInt16`, `stringToRegisters`, `registersToString`, `bitmaskToRegister`, and `registerToBitmask` from `modbus-connect/types` and `modbus/utils/buffer.ts`.
+- **Backward compatibility preserved** — Re-exported all existing buffer and conversion utilities from `modbus/utils/buffer.ts` and `modbus/types/public.ts`, ensuring zero breaking changes for existing consumers.
+
 ### 5.0.4 (2026-09-29)
 
 **End-to-end strict typing & elimination of `any`**

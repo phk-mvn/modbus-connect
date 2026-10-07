@@ -1,6 +1,14 @@
 // modbus/core/register-data.ts
 
-type TWordOrder = 'BE' | 'LE';
+import {
+  registerToInt16,
+  registerToUInt16,
+  registersToUInt32,
+  registersToInt32,
+  registersToFloat32,
+  registersToFloat64,
+  type TWordOrder,
+} from '../utils/converters.js';
 
 /**
  * RegisterData wraps an array of 16-bit Modbus register values and provides
@@ -65,15 +73,18 @@ class RegisterData extends Array<number> {
 
   /** Each register as unsigned 16-bit (identity — same as raw values). */
   asUInt16(): number[] {
-    return Array.from(this);
+    const result: number[] = new Array(this.length);
+    for (let i = 0; i < this.length; i++) {
+      result[i] = registerToUInt16(this[i]!);
+    }
+    return result;
   }
 
   /** Each register as signed 16-bit (−32768 … 32767). */
   asInt16(): number[] {
     const result: number[] = new Array(this.length);
     for (let i = 0; i < this.length; i++) {
-      const v = this[i]!;
-      result[i] = v > 0x7fff ? v - 0x10000 : v;
+      result[i] = registerToInt16(this[i]!);
     }
     return result;
   }
@@ -81,11 +92,10 @@ class RegisterData extends Array<number> {
   /** Pairs of registers → unsigned 32-bit values. */
   asUInt32(wordOrder: TWordOrder = 'BE'): number[] {
     this._assertEven('asUInt32');
-    const view = this._buildBuffer(wordOrder, 2);
     const count = this.length >> 1;
     const result: number[] = new Array(count);
     for (let i = 0; i < count; i++) {
-      result[i] = view.getUint32(i * 4, false);
+      result[i] = registersToUInt32([this[i * 2]!, this[i * 2 + 1]!], wordOrder);
     }
     return result;
   }
@@ -93,11 +103,10 @@ class RegisterData extends Array<number> {
   /** Pairs of registers → signed 32-bit values. */
   asInt32(wordOrder: TWordOrder = 'BE'): number[] {
     this._assertEven('asInt32');
-    const view = this._buildBuffer(wordOrder, 2);
     const count = this.length >> 1;
     const result: number[] = new Array(count);
     for (let i = 0; i < count; i++) {
-      result[i] = view.getInt32(i * 4, false);
+      result[i] = registersToInt32([this[i * 2]!, this[i * 2 + 1]!], wordOrder);
     }
     return result;
   }
@@ -105,11 +114,10 @@ class RegisterData extends Array<number> {
   /** Pairs of registers → IEEE 754 single-precision floats. */
   asFloat32(wordOrder: TWordOrder = 'BE'): number[] {
     this._assertEven('asFloat32');
-    const view = this._buildBuffer(wordOrder, 2);
     const count = this.length >> 1;
     const result: number[] = new Array(count);
     for (let i = 0; i < count; i++) {
-      result[i] = view.getFloat32(i * 4, false);
+      result[i] = registersToFloat32([this[i * 2]!, this[i * 2 + 1]!], wordOrder);
     }
     return result;
   }
@@ -117,11 +125,14 @@ class RegisterData extends Array<number> {
   /** Groups of 4 registers → IEEE 754 double-precision floats. */
   asFloat64(wordOrder: TWordOrder = 'BE'): number[] {
     this._assertMultipleOf4('asFloat64');
-    const view = this._buildBuffer(wordOrder, 4);
     const count = this.length >> 2;
     const result: number[] = new Array(count);
     for (let i = 0; i < count; i++) {
-      result[i] = view.getFloat64(i * 8, false);
+      const idx = i * 4;
+      result[i] = registersToFloat64(
+        [this[idx]!, this[idx + 1]!, this[idx + 2]!, this[idx + 3]!],
+        wordOrder
+      );
     }
     return result;
   }
@@ -131,14 +142,13 @@ class RegisterData extends Array<number> {
   /** Returns the first register as an unsigned 16-bit value. */
   asUInt16Scalar(): number {
     this._assertNonEmpty('asUInt16Scalar');
-    return this[0]!;
+    return registerToUInt16(this[0]!);
   }
 
   /** Returns the first register as a signed 16-bit value. */
   asInt16Scalar(): number {
     this._assertNonEmpty('asInt16Scalar');
-    const v = this[0]!;
-    return v > 0x7fff ? v - 0x10000 : v;
+    return registerToInt16(this[0]!);
   }
 
   /** Returns the first pair of registers as an unsigned 32-bit value. */
@@ -193,40 +203,6 @@ class RegisterData extends Array<number> {
     if (this.length === 0 || this.length % 4 !== 0) {
       throw new RangeError(`${method} requires a multiple of 4 registers (≥4), got ${this.length}`);
     }
-  }
-
-  /**
-   * Builds an ArrayBuffer with registers written as big-endian byte pairs,
-   * optionally swapping word order within each multi-register value group.
-   */
-  private _buildBuffer(wordOrder: TWordOrder, regsPerValue: number): DataView {
-    const byteCount = this.length * 2;
-    const buf = new ArrayBuffer(byteCount);
-    const u8 = new Uint8Array(buf);
-
-    for (let i = 0; i < this.length; i++) {
-      u8[i * 2] = (this[i]! >> 8) & 0xff;
-      u8[i * 2 + 1] = this[i]! & 0xff;
-    }
-
-    if (wordOrder === 'LE' && regsPerValue > 1) {
-      for (let v = 0; v < this.length; v += regsPerValue) {
-        for (let w = 0; w < regsPerValue >> 1; w++) {
-          const a = v + w;
-          const b = v + regsPerValue - 1 - w;
-          if (a < b) {
-            const t0 = u8[a * 2]!,
-              t1 = u8[a * 2 + 1]!;
-            u8[a * 2] = u8[b * 2]!;
-            u8[a * 2 + 1] = u8[b * 2 + 1]!;
-            u8[b * 2] = t0;
-            u8[b * 2 + 1] = t1;
-          }
-        }
-      }
-    }
-
-    return new DataView(buf);
   }
 }
 

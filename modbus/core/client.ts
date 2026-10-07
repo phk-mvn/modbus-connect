@@ -238,6 +238,10 @@ class ModbusClient implements IModbusClient {
    *
    * @param pdu - Ready protocol data unit (function code + data).
    * @param timeout - Optional exchange budget in ms.
+   * @param expectedLengthResolver - Optional predictor of the response PDU length (ignored when
+   *   `ignoreNoResponse` is true).
+   * @param ignoreNoResponse - When true, only the frame is written: the promise resolves with an
+   *   empty PDU once the request has left the port queue, and no response is read.
    * @throws ModbusBufferUnderrunError when the PDU is empty.
    */
   public async rawExchange(
@@ -246,12 +250,19 @@ class ModbusClient implements IModbusClient {
     expectedLengthResolver?: (
       partialResponsePdu: Uint8Array,
       requestPdu: Uint8Array
-    ) => number | null
+    ) => number | null,
+    ignoreNoResponse: boolean = false
   ): Promise<Uint8Array> {
     if (!(pdu instanceof Uint8Array) || pdu.length === 0) {
       throw new ModbusBufferUnderrunError(0, 1);
     }
-    return await this._sendRequest(pdu, timeout, false, true, expectedLengthResolver);
+    return await this._sendRequest(
+      pdu,
+      timeout,
+      ignoreNoResponse,
+      true,
+      ignoreNoResponse ? undefined : expectedLengthResolver
+    );
   }
 
   /**
@@ -672,6 +683,8 @@ class ModbusClient implements IModbusClient {
         const protocol = this._syncProtocol();
 
         if (ignoreNoResponse) {
+          // The orphaned response of a previous fire-and-forget frame must not leak into this one.
+          if (protocol.transport.flush) await protocol.transport.flush();
           await protocol.transport.write(this._framing.buildAdu(slaveId, pdu));
           return new Uint8Array(0);
         }

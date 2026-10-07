@@ -11,6 +11,7 @@
 ## 📚 Table of Contents
 
 - [Subtleties and features of the work](#subtleties-and-features-of-the-work)
+- [Initialization (ITransportControllerOptions)](#initialization-itransportcontrolleroptions)
 - [Transport management methods](#transport-management-methods)
 - [Client management methods](#client-management-methods)
 - [Routing control methods (Slave ID's)](#routing-control-methods-slave-ids)
@@ -31,6 +32,24 @@
 - **Async Routing**: `assignSlaveIdToTransport` and `removeSlaveIdFromTransport` are now properly async — always `await` them to avoid race conditions.
 - **Single queue per port**: every wire-level operation goes through the port queue (`PortSession.queue`), which is created together with the session. Manual commands get `immediate` priority; the queue also provides `maxLength` backpressure (`ModbusQueueOverflowError`), pause/resume and a scan pause (`ModbusScanActiveError`).
 - **Client roster**: `createClient()` / `removeClient()` keep the client list and the port slave inventory in sync; `removeTransport()` / `destroy()` clean up the clients of the affected port.
+
+---
+
+## Initialization (`ITransportControllerOptions`)
+
+`TransportController` accepts an optional configuration object upon instantiation:
+
+| Option    | Type      | Description                                                                                     |
+| --------- | --------- | ----------------------------------------------------------------------------------------------- |
+| `sniffer` | `boolean` | When `true`, instantiates a global `TrafficSniffer` for capturing and analyzing all bus frames. |
+
+```js
+const { TransportController } = require('modbus-connect');
+
+const controller = new TransportController({
+  sniffer: true, // Enables global traffic sniffer
+});
+```
 
 ---
 
@@ -369,6 +388,21 @@ Low-level method for writing raw bytes directly to a transport's port and option
 
 ```js
 const response = await controller.writeToPort('RS485_BUS', rawAduBytes, 10, 3000);
+```
+
+---
+
+### `sniffer`
+
+Provides direct access to the global `TrafficSniffer` instance (or `null` if sniffer was not enabled in `ITransportControllerOptions`). Allows monitoring, packet inspection, and traffic analysis across all controller transports.
+
+**Example**:
+
+```js
+if (controller.sniffer) {
+  const stats = controller.sniffer.getStatistics();
+  console.log(`Captured packets: ${stats.totalPackets}`);
+}
 ```
 
 ---

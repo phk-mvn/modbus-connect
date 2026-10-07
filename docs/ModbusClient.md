@@ -140,6 +140,32 @@ await client.setSlaveId(10);
 
 ---
 
+### `setDeviceStateHandler(handler)`
+
+Registers an isolated state change listener for this client's specific slave device. The callback is invoked whenever the device's connection status changes (e.g. goes offline after timeouts/CRC errors or reconnects on successful response).
+
+```js
+await client.setDeviceStateHandler((slaveId, connected, error) => {
+  if (connected) {
+    console.log(`Device ${slaveId} is ONLINE`);
+  } else {
+    console.warn(`Device ${slaveId} is OFFLINE: ${error?.message} (${error?.type})`);
+  }
+});
+```
+
+---
+
+### `clearDeviceState()`
+
+Clears the cached connection state in the client's internal device tracker.
+
+```js
+await client.clearDeviceState();
+```
+
+---
+
 ## Read Methods
 
 ### `readCoils(startAddress, quantity, timeout?)` (FC 0x01)
@@ -406,6 +432,21 @@ const schema = client.withSchema({
 });
 ```
 
+In TypeScript, you can also define reusable standalone schemas with full type inference via `defineSchema`:
+
+```ts
+import { defineSchema } from 'modbus-connect/types';
+
+const powerMeterSchema = defineSchema({
+  name: 'PowerMeter',
+  fields: {
+    voltage: { address: 0x1000, type: 'float32' },
+  },
+});
+
+const schema = client.withSchema(powerMeterSchema);
+```
+
 ### Supported Field Types
 
 | Type        | Registers / Bits | Description                                                                                   |
@@ -543,7 +584,7 @@ console.log(id.objects);
 
 ---
 
-### `rawExchange(pdu, timeout?, expectedLengthResolver?)`
+### `rawExchange(pdu, timeout?, expectedLengthResolver?, ignoreNoResponse?)`
 
 Escape hatch for vendor/custom function codes and diagnostics. The PDU is sent as-is and the response
 PDU is returned without any function-specific parsing. The port queue, the device connection tracker
@@ -556,6 +597,17 @@ console.log(Buffer.from(response).toString('hex')); // '6402abcd'
 
 An unknown function code needs no configuration: the frame boundary is taken from the CRC (RTU) or
 the MBAP length (TCP). You can also provide an optional `expectedLengthResolver: (partialResponsePdu, requestPdu) => number | null` for variable-length custom frames. An empty PDU is rejected with `ModbusBufferUnderrunError`.
+
+**Fire-and-forget (write without waiting for a response)** — pass `ignoreNoResponse: true` as the
+fourth argument. The frame still travels through the port queue (atomicity with polling is kept),
+but no response is read; the promise resolves with an empty `Uint8Array` once the request has been
+written to the wire. `expectedLengthResolver` is ignored in this mode, the device connection tracker
+is not marked as connected (there is no response to prove it), and write/queue errors still reject
+and participate in retries.
+
+```js
+await client.rawExchange(new Uint8Array([0x64, 0x00, 0x01]), undefined, undefined, true);
+```
 
 ---
 
@@ -653,6 +705,16 @@ Returns the current address of the device that the client is working with.
 
 ```js
 console.log(client.currentSlaveId); // 122
+```
+
+---
+
+### `clientId`
+
+Returns the controller-assigned client identifier (e.g., `'client-1'`), or `undefined` for unmanaged/self-created clients.
+
+```js
+console.log(client.clientId); // 'client-1'
 ```
 
 ---

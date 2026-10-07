@@ -12,6 +12,8 @@ export {
   subFieldToField,
   decodeFieldValue,
   encodeFieldValue,
+  TYPE_CODECS,
+  type IFieldTypeCodec,
 } from './codec.js';
 
 /**

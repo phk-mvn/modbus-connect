@@ -71,8 +71,8 @@ await controller.addTransport('SIM_TCP', 'tcp-emulator', {
 **Expected result**:
 
 ```bash
-2026-09-25 10:00:00.104 INFO ModbusSlaveCore ModbusSlaveCore initialized successfully (Slave ID: 122)
-2026-09-25 10:00:00.105 INFO Transport Controller Transport "SIM_RTU" added with PollingManager
+2026-09-25 10:00:00.104 INFO ModbusSlaveCore ModbusSlaveCore initialized successfully (Slave ID: 1)
+2026-09-25 10:00:00.105 INFO Transport Controller Transport "SIM_TCP" added with PollingManager
 ```
 
 ---
