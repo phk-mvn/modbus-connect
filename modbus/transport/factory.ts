@@ -76,14 +76,15 @@ export class TransportFactory {
     type: T,
     options: TransportOptionsMap[T],
     logger: Logger<ILogObj>,
-    sniffer?: TrafficSniffer | null
+    sniffer?: TrafficSniffer | null,
+    transportId?: string
   ): Promise<ITransport> {
     const log = logger.getSubLogger({ name: 'TransportFactory' });
 
     try {
       const factory = this.getFactory(type);
       const transport = await factory.create(options, log);
-      if (sniffer) transport.setSniffer(sniffer);
+      if (sniffer) transport.setSniffer(sniffer, transportId);
       return transport;
     } catch (err) {
       log.error({ transportType: type, err }, 'Failed to create transport');

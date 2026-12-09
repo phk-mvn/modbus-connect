@@ -1,5 +1,15 @@
 # CHANGELOG
 
+### 5.0.9 (2026-12-09)
+
+**Multi-port traffic sniffer isolation & reload reliability**
+
+- **Unique Web Serial sniffer channel IDs** — Fixed traffic mixing between multiple simultaneous Web Serial connections. Previously, every `WebSerialTransport` reported the hard-coded `web-serial` identifier, causing pending transactions and fragmented RX buffers from different physical ports to share the same sniffer state. Each transport now uses a unique channel identifier, with automatically generated fallback IDs for directly instantiated transports.
+- **Controller transport ID propagation** — Extended `ITransport.setSniffer()` with an optional `transportId` parameter and added transport ID forwarding to `TransportFactory.create()`. Web Serial packets and transactions now use the ID registered through `TransportController.addTransport()`, enabling reliable per-port filtering and routing in `onPacket()` and `onTransaction()` subscribers.
+- **Per-transport sniffer timing state** — Replaced the global TX and RX timestamps with per-transport timing maps. `ITrafficSniffer.recordRxStart()` now requires a `transportId`, ensuring that concurrent exchanges on different ports no longer overwrite each other's latency, transfer time, or throughput measurements.
+- **Independent request-response pairing** — Pending transactions, RX reassembly buffers, and timing information are now fully isolated by transport channel. Activity on one port no longer produces false timeouts, incorrect request-response associations, or cross-port frame concatenation on another port.
+- **Sniffer preserved during hot reload** — Fixed `TransportController.reloadTransport()` dropping the configured traffic sniffer from replacement transports. The sniffer instance and transport ID are now forwarded during reload, so traffic capture continues without interruption.
+
 ### 5.0.5 (2026-09-29)
 
 **Centralized type conversion & single source of truth**

@@ -621,7 +621,7 @@ export interface ITransport {
    * @param sniffer - Sniffer instance or null to detach.
    * @returns void
    */
-  setSniffer(sniffer: ITrafficSniffer | null): void;
+  setSniffer(sniffer: ITrafficSniffer | null, transportId?: string): void;
 }
 
 /**

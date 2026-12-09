@@ -162,7 +162,7 @@ export default class NodeRtuEmulatorTransport implements ITransport {
       this._responseAdu = null;
 
       if (this._sniffer) {
-        this._sniffer.recordRxStart();
+        this._sniffer.recordRxStart(`emulator-${this.core.slaveId}`);
         this._sniffer.recordRxEnd(`emulator-${this.core.slaveId}`, resp);
       }
 

@@ -23,8 +23,8 @@ import { TModbusProtocolType } from '../../types/public.js';
  */
 export class TrafficSniffer implements ITrafficSniffer {
   private _handlers: TSnifferHandler[] = [];
-  private _lastTxTime: number = 0;
-  private _rxStartTime: number = 0;
+  private _lastTxTimes = new Map<string, number>();
+  private _rxStartTimes = new Map<string, number>();
 
   /**
    * Internal storage for accumulating fragmented RX data per transport channel.
@@ -77,14 +77,16 @@ export class TrafficSniffer implements ITrafficSniffer {
     data: Uint8Array,
     protocol: TModbusProtocolType = 'rtu'
   ): void {
-    this._lastTxTime = performance.now();
+    const txTime = performance.now();
+    this._lastTxTimes.set(transportId, txTime);
 
     // Check if the previous request on this channel never got a response
     this._checkAndEmitTimeout(transportId);
 
     this._rxBufferMap.delete(transportId);
+    this._rxStartTimes.delete(transportId);
 
-    const packet = this._createPacket(transportId, 'tx', data, this._lastTxTime);
+    const packet = this._createPacket(transportId, 'tx', data, txTime);
     packet.analysis = this._analyzeModbusAdu(data, true, protocol);
 
     // Store this request to match it with the upcoming response
@@ -99,8 +101,8 @@ export class TrafficSniffer implements ITrafficSniffer {
    *
    * @returns void
    */
-  public recordRxStart(): void {
-    this._rxStartTime = performance.now();
+  public recordRxStart(transportId: string): void {
+    this._rxStartTimes.set(transportId, performance.now());
   }
 
   /**
@@ -121,8 +123,12 @@ export class TrafficSniffer implements ITrafficSniffer {
     error?: string
   ): void {
     const endTime = performance.now();
-    const latency = this._rxStartTime > 0 ? this._rxStartTime - this._lastTxTime : 0;
-    const transfer = this._rxStartTime > 0 ? endTime - this._rxStartTime : 0;
+    const rxStartTime = this._rxStartTimes.get(transportId) ?? 0;
+    const lastTxTime = this._lastTxTimes.get(transportId) ?? 0;
+
+    const latency = rxStartTime > 0 && lastTxTime > 0 ? rxStartTime - lastTxTime : 0;
+
+    const transfer = rxStartTime > 0 ? endTime - rxStartTime : 0;
 
     let session = this._rxBufferMap.get(transportId);
     if (!session) {
@@ -182,7 +188,7 @@ export class TrafficSniffer implements ITrafficSniffer {
 
       this._notify(packet);
       this._rxBufferMap.delete(transportId);
-      this._rxStartTime = 0;
+      this._rxStartTimes.delete(transportId);
     }
   }
 

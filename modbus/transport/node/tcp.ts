@@ -251,7 +251,7 @@ export default class NodeTcpTransport implements ITransport {
    */
   private _onData(data: Buffer): void {
     if (this._sniffer && this._waitingForResponse && this._readBufferCount === 0) {
-      this._sniffer.recordRxStart();
+      this._sniffer.recordRxStart(`${this.host}:${this.port}`);
       this._waitingForResponse = false;
     }
 

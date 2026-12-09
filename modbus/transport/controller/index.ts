@@ -278,7 +278,13 @@ class TransportController implements ITransportController {
         throw new Error(`Transport with id "${id}" already exists`);
       }
 
-      const transport = await TransportFactory.create(type, options, this.logger, this._sniffer);
+      const transport = await TransportFactory.create(
+        type,
+        options,
+        this.logger,
+        this._sniffer,
+        id
+      );
 
       // The controller no longer keeps a loose "transport info" record: it creates the
       // port owner (transport + queue + exactly one PollingManager + port tracker).
@@ -867,7 +873,9 @@ class TransportController implements ITransportController {
       const newTransport = await TransportFactory.create(
         session.type as TTransportType,
         options,
-        this.logger
+        this.logger,
+        this._sniffer,
+        id
       );
 
       // The session keeps its queue, polling manager and clients; the new transport is

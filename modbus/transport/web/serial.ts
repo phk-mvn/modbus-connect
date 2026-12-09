@@ -39,6 +39,8 @@ const WEB_SERIAL_CONSTANTS = {
   POLL_INTERVAL_MS: 5,
 } as const;
 
+let webSerialTransportSequence = 0;
+
 /**
  * WebSerialTransport provides an implementation of the Modbus transport layer
  * using the Web Serial API, suitable for browser-based serial communication.
@@ -54,6 +56,7 @@ export default class WebSerialTransport implements ITransport {
   private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
 
   private _sniffer: TrafficSniffer | null = null;
+  private _snifferTransportId: string = `web-serial-${++webSerialTransportSequence}`;
   private _waitingForResponse: boolean = false;
 
   private _readBuffer: Uint8Array;
@@ -148,8 +151,11 @@ export default class WebSerialTransport implements ITransport {
    * @param sniffer - The TrafficSniffer instance to use for monitoring.
    * @returns void
    */
-  public setSniffer(sniffer: TrafficSniffer): void {
+  public setSniffer(sniffer: TrafficSniffer, transportId?: string): void {
     this._sniffer = sniffer;
+    if (transportId) {
+      this._snifferTransportId = transportId;
+    }
   }
 
   /**
@@ -573,7 +579,7 @@ export default class WebSerialTransport implements ITransport {
 
             if (value && value.length > 0) {
               if (this._sniffer && this._waitingForResponse && this._readBufferCount === 0) {
-                this._sniffer.recordRxStart();
+                this._sniffer.recordRxStart(this._snifferTransportId);
                 this._waitingForResponse = false;
               }
 
@@ -649,7 +655,7 @@ export default class WebSerialTransport implements ITransport {
     const release = await this._operationMutex.acquire();
     try {
       if (this._sniffer) {
-        this._sniffer.recordTx('web-serial', buffer, 'rtu');
+        this._sniffer.recordTx(this._snifferTransportId, buffer, 'rtu');
         this._waitingForResponse = true;
       }
 
@@ -752,7 +758,7 @@ export default class WebSerialTransport implements ITransport {
             this._readBufferCount -= length;
 
             if (this._sniffer) {
-              this._sniffer.recordRxEnd('web-serial', result, 'rtu');
+              this._sniffer.recordRxEnd(this._snifferTransportId, result, 'rtu');
             }
 
             return resolve(result);

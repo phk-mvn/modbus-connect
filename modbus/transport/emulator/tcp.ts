@@ -193,7 +193,7 @@ export default class NodeTcpEmulatorTransport implements ITransport {
         this._pendingResponse = null;
 
         if (this._sniffer) {
-          this._sniffer.recordRxStart();
+          this._sniffer.recordRxStart(`tcp-emulator-${this.core.slaveId}`);
           this._sniffer.recordRxEnd(`tcp-emulator-${this.core.slaveId}`, resp);
         }
 

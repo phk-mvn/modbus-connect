@@ -327,7 +327,7 @@ export interface ITrafficSniffer {
    *
    * @returns void
    */
-  recordRxStart(): void;
+  recordRxStart(transportId: string): void;
 
   /**
    * Records a completed incoming (RX) packet to the sniffer and finalizes the active transaction.

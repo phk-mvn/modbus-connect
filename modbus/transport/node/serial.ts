@@ -325,7 +325,7 @@ export default class NodeSerialTransport implements ITransport {
     this._lastRxAt = Date.now();
 
     if (this._sniffer && this._waitingForResponse && this._readBufferCount === 0) {
-      this._sniffer.recordRxStart();
+      this._sniffer.recordRxStart(this.path);
       this._waitingForResponse = false;
     }
 
